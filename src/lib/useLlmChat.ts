@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HarnessLog } from './types';
 import type { InteractiveContext } from '../interactives/registry';
-import { runChat, type ChatMessage, type ChatRole } from './llm';
+import { runChat, type ChatMessage, type ChatRole, type Focus, type TutorTurn } from './llm';
 import { COACH_SYSTEM_PROMPT } from '../framework';
 
 // Local conversation hook. Replaces usePerformChat: instead of POSTing every turn to the
@@ -55,6 +55,10 @@ export interface LlmChat {
   ready: boolean;
   error: string | null;
   turns: ChatTurn[];
+  /** Which scientific-method lens the tutor is currently coaching (drives the phase indicator). */
+  focus: Focus;
+  /** One-way latch: true once the student has reached a sound, evidence-backed conclusion. */
+  concluded: boolean;
   sendStudentMessage: (text: string) => Promise<void>;
   forwardLog: (log: HarnessLog) => void;
 }
@@ -69,9 +73,26 @@ export function useLlmChat({ context }: Params): LlmChat {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Scientific-method state derived from each structured tutor turn.
+  const [focus, setFocus] = useState<Focus>('design');
+  const [concluded, setConcluded] = useState(false);
+  const concludedRef = useRef(false);
+
   // Resolve once even under StrictMode's double-mount.
   const startedRef = useRef(false);
   const mountedRef = useRef(true);
+
+  // Apply the structured fields of a tutor turn to the lens/conclusion state.
+  // Hysteresis (per the design): UI/operational turns are NEUTRAL — they must not move the
+  // phase indicator (this both honors the UI-vs-science split and damps focus jitter). The
+  // conclusion latch is one-way: once a sound, evidence-backed conclusion is reached it stays.
+  function applyTurnState(turn: TutorTurn) {
+    if (turn.turnKind !== 'ui' && mountedRef.current) setFocus(turn.focus);
+    if (turn.conclusionReached && !concludedRef.current) {
+      concludedRef.current = true;
+      if (mountedRef.current) setConcluded(true);
+    }
+  }
 
   const system = useMemo(() => {
     const parts = [COACH_SYSTEM_PROMPT, context.metaPrompt];
@@ -117,14 +138,15 @@ export function useLlmChat({ context }: Params): LlmChat {
   async function init() {
     try {
       await enqueue(async () => {
-        const { reply } = await runChat({
+        const turn = await runChat({
           system,
           messages: [{ role: 'user', content: KICKOFF }],
         });
+        applyTurnState(turn);
         commit([
           ...committedRef.current,
           { id: nextId(), role: 'user', kind: 'normal', text: KICKOFF, display: false },
-          { id: nextId(), role: 'assistant', kind: 'normal', text: reply, display: true },
+          { id: nextId(), role: 'assistant', kind: 'normal', text: turn.reply, display: true },
         ]);
       });
     } catch (e) {
@@ -143,11 +165,12 @@ export function useLlmChat({ context }: Params): LlmChat {
     try {
       await enqueue(async () => {
         const messages = [...apiMessages(), { role: 'user' as ChatRole, content: trimmed }];
-        const { reply } = await runChat({ system, messages });
+        const turn = await runChat({ system, messages });
+        applyTurnState(turn);
         commit([
           ...committedRef.current,
           { id: nextId(), role: 'user', kind: 'normal', text: trimmed, display: true },
-          { id: nextId(), role: 'assistant', kind: 'normal', text: reply, display: true },
+          { id: nextId(), role: 'assistant', kind: 'normal', text: turn.reply, display: true },
         ]);
       });
       if (mountedRef.current) setPending((p) => p.filter((x) => x.id !== pendingId));
@@ -172,7 +195,8 @@ export function useLlmChat({ context }: Params): LlmChat {
     const text = `${framing}\n${lines.map((l) => `- ${l}`).join('\n')}`;
     void enqueue(async () => {
       const messages = [...apiMessages(), { role: 'user' as ChatRole, content: text }];
-      const { reply } = await runChat({ system, messages });
+      const turn = await runChat({ system, messages });
+      applyTurnState(turn);
       commit([
         ...committedRef.current,
         { id: nextId(), role: 'user', kind: 'log', text, display: true },
@@ -180,12 +204,12 @@ export function useLlmChat({ context }: Params): LlmChat {
           id: nextId(),
           role: 'assistant',
           kind: SHOW_LOG_MESSAGE_RESPONSE ? 'normal' : 'log-reply',
-          text: reply,
+          text: turn.reply,
           display: true,
         },
       ]);
     }).catch((e) =>
-      console.warn('[steps-copilot] log forward failed:', (e as Error).message),
+      console.warn('[simulation-copilot] log forward failed:', (e as Error).message),
     );
   }
 
@@ -235,5 +259,5 @@ export function useLlmChat({ context }: Params): LlmChat {
     return [...base, ...pendingTurns];
   }, [committed, pending]);
 
-  return { ready, error, turns, sendStudentMessage, forwardLog };
+  return { ready, error, turns, focus, concluded, sendStudentMessage, forwardLog };
 }
