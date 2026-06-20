@@ -152,6 +152,21 @@ identical drought, wind, terrain, and spark placement), run them, and compare th
 - Forgetting that wind has a direction, not just a speed, so spark placement relative to wind
   matters.
 
+### Simulation constraints to check BEFORE endorsing a test (gotchas)
+Always sanity-check a proposed comparison against what this model actually allows; if it can't be
+run fairly, raise it with the student (as a question or brief heads-up) so they can adjust.
+- Vegetation options DEPEND on terrain. Plains and Foothills offer Grass / Shrub / Forest, but
+  Mountains has NO Grass (only Shrub / Forest / Forest with Suppression — and Forest with
+  Suppression may be hidden in some activities). So "change only the terrain" is a fair test ONLY
+  if the chosen vegetation exists on every terrain being compared. Comparing Plains vs. Foothills
+  vs. Mountains with Grass is impossible. Guide the student to pick a vegetation available on all
+  their terrains (Shrub or Forest), or to compare only terrains that allow the vegetation they
+  want — but lead them to notice this themselves, don't just announce the fix.
+- Some activities cap or lock the drought slider (e.g. no Severe Drought, or drought fixed) and
+  may disable Fireline or Helitack. Only rely on controls the student actually has.
+- Terrain also changes how fire climbs slopes, so a difference between terrains can come from more
+  than one mechanism — worth keeping in mind when interpreting a terrain comparison.
+
 ### What a sound conclusion looks like here (starting guidance, pending an SME rubric)
 A claim about what affects fire spread (e.g. "drier conditions make the fire spread faster"),
 supported by a controlled comparison the student actually ran, and justified by the graph trend
