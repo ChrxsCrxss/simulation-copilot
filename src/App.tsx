@@ -19,7 +19,7 @@ function InteractiveError() {
   return (
     <div className="login-wrap">
       <div className="login-card">
-        <h1>STEPS Copilot</h1>
+        <h1>Simulation Copilot</h1>
         <p className="subtitle">
           That <code>?interactive=&lt;key&gt;</code> is not registered. Choose one below.
         </p>
