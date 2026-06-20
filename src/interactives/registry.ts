@@ -20,10 +20,22 @@ export interface InteractiveContext {
   /** One-paragraph description of the interactive for the LLM. */
   description: string;
   /**
-   * Meta-prompt — free-form string sent silently as the first chat message when a
-   * perform starts (SPEC §8.1). Not surfaced in the chat transcript.
+   * Meta-prompt — free-form string describing what the interactive is and what the student can
+   * do in it (its UI grounding). Appended to the coaching framework system prompt.
    */
   metaPrompt: string;
+  /**
+   * Experimental-design scaffolding for THIS interactive: the subject-matter grounding the
+   * scientific-method coach needs — the kinds of questions it supports, which variables the
+   * student can change / measure / control, common design pitfalls, and what a sound conclusion
+   * looks like. Appended to the framework prompt after the UI grounding. Optional: interactives
+   * without it still run on the generic framework.
+   *
+   * NOTE: the per-interactive definition of a "sound, evidence-backed conclusion" is properly
+   * the responsibility of an education subject-matter expert (see README). What ships here is a
+   * reasonable starting scaffold, not an authoritative rubric.
+   */
+  experimentScaffold?: string;
   /** Which log messages to forward, and how to describe each (SPEC §8.2). */
   logMessages: LogMessageSpec[];
 }

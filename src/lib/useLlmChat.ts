@@ -73,10 +73,11 @@ export function useLlmChat({ context }: Params): LlmChat {
   const startedRef = useRef(false);
   const mountedRef = useRef(true);
 
-  const system = useMemo(
-    () => `${COACH_SYSTEM_PROMPT}\n\n${context.metaPrompt}`,
-    [context],
-  );
+  const system = useMemo(() => {
+    const parts = [COACH_SYSTEM_PROMPT, context.metaPrompt];
+    if (context.experimentScaffold) parts.push(context.experimentScaffold);
+    return parts.join('\n\n');
+  }, [context]);
 
   function commit(next: CommittedTurn[]) {
     committedRef.current = next;

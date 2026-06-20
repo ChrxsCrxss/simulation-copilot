@@ -114,6 +114,50 @@ Make your initial response very encouraging of the use of the simulation control
 play as the student develops their plan.  
 `;
 
+// Experimental-design scaffolding for Wildfire Explorer — the subject-matter grounding the
+// scientific-method coach uses to help the student design a fair test, read the data, and judge
+// whether a conclusion is sound. This is a reasonable starting scaffold, NOT an authoritative
+// rubric: the definitive "what counts as a sound conclusion here" is an education SME's job.
+const experimentScaffold = `## Experimental-design grounding for Wildfire Explorer
+Use this to coach the student through a fair test in this simulation. Do not recite it; use it
+to ask good questions and recognize sound vs. unsound reasoning.
+
+### Questions this simulation can answer
+The core investigable question is: what conditions make a wildfire spread faster or burn more
+land? Students can explore how terrain, vegetation, drought, and wind affect fire spread, and
+(in containment activities) whether firelines or helitack protect a town.
+
+### Variables
+- Things the student can CHANGE (independent variables): terrain type (Plains / Foothills /
+  Mountains), vegetation (Grass / Shrub / Forest), drought index (No → Severe), wind speed
+  (0–30 MPH) and wind direction, number of zones, and where sparks are placed.
+- Things the student can MEASURE (dependent variables): acres burned over time (the "Acres
+  Burned vs. Time" graph — one line per zone), how fast the fire spreads (the steepness of a
+  line), total land burned, and which town the fire reaches first.
+- Things to HOLD CONSTANT (controls) for a fair test: every setting EXCEPT the one being
+  tested. A clean approach is comparing zones that differ in only one way, with one spark per
+  zone placed comparably, and letting each run go the same length of time.
+
+### A fair test looks like
+Change ONE variable between two runs or two zones (e.g. Zone 1 Grass vs. Zone 2 Forest, with
+identical drought, wind, terrain, and spark placement), run them, and compare the graph lines.
+
+### Common design pitfalls to watch for (guide with questions, don't just correct)
+- Changing two things at once (e.g. different terrain AND different vegetation), so the cause is
+  ambiguous.
+- Comparing zones that differ in several settings and crediting just one of them.
+- Reading a single moment on the graph instead of the overall trend / slope.
+- Treating a small difference as meaningful when it could be noise — re-running or using a
+  bigger contrast would help.
+- Forgetting that wind has a direction, not just a speed, so spark placement relative to wind
+  matters.
+
+### What a sound conclusion looks like here (starting guidance, pending an SME rubric)
+A claim about what affects fire spread (e.g. "drier conditions make the fire spread faster"),
+supported by a controlled comparison the student actually ran, and justified by the graph trend
+they observed — not by a single data point, a guess, or a comparison where several things
+differed at once.`;
+
 export const wildfireExplorerContext: InteractiveContext = {
   name: 'Wildfire Explorer',
   description:
@@ -121,6 +165,7 @@ export const wildfireExplorerContext: InteractiveContext = {
     'drought, and wind across zones, place sparks, run a fire, and optionally contain it ' +
     'with firelines and helitack while watching an acres-burned graph.',
   metaPrompt,
+  experimentScaffold,
   // v1 allowlist — the confirmed playback actions (SPEC §5 / §12). No `summarize` for now:
   // matched logs are forwarded as their raw JSON so we can see exactly what the model emits
   // and tune summaries against a live run. Extend the allowlist as more actions are confirmed.
