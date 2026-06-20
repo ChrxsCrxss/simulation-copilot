@@ -113,9 +113,24 @@ export function useLlmChat({ context }: Params): LlmChat {
     if (mountedRef.current) setCommitted(next);
   }
 
-  // The conversation as the provider sees it (system prompt is passed separately).
-  function apiMessages(): ChatMessage[] {
-    return committedRef.current.map((t) => ({ role: t.role, content: t.text }));
+  // The conversation as the provider sees it (system prompt is passed separately), optionally
+  // with one more turn appended. Consecutive same-role turns are coalesced into one message:
+  // silent observations are stored as user turns with no assistant reply between them, so without
+  // coalescing we'd send consecutive user messages (which Anthropic rejects). Merging preserves
+  // all the activity context while keeping roles strictly alternating.
+  function apiMessages(extra?: ChatMessage): ChatMessage[] {
+    const flat: ChatMessage[] = committedRef.current.map((t) => ({
+      role: t.role,
+      content: t.text,
+    }));
+    if (extra) flat.push(extra);
+    const out: ChatMessage[] = [];
+    for (const m of flat) {
+      const last = out[out.length - 1];
+      if (last && last.role === m.role) last.content += `\n\n${m.content}`;
+      else out.push({ ...m });
+    }
+    return out;
   }
 
   // --- Serial send queue: one provider request in flight at a time -----------------
@@ -172,7 +187,7 @@ export function useLlmChat({ context }: Params): LlmChat {
     if (mountedRef.current) setPending((p) => [...p, { id: pendingId, text: trimmed }]);
     try {
       await enqueue(async () => {
-        const messages = [...apiMessages(), { role: 'user' as ChatRole, content: trimmed }];
+        const messages = apiMessages({ role: 'user', content: trimmed });
         const turn = await runChat({ system, messages });
         applyTurnState(turn);
         commit([
@@ -202,20 +217,26 @@ export function useLlmChat({ context }: Params): LlmChat {
       'do not treat as plan input):';
     const text = `${framing}\n${lines.map((l) => `- ${l}`).join('\n')}`;
     void enqueue(async () => {
-      const messages = [...apiMessages(), { role: 'user' as ChatRole, content: text }];
+      const messages = apiMessages({ role: 'user', content: text });
       const turn = await runChat({ system, messages });
       applyTurnState(turn);
-      commit([
-        ...committedRef.current,
-        { id: nextId(), role: 'user', kind: 'log', text, display: true },
-        {
+      const spoke = turn.reply.trim().length > 0;
+      // The observation is always kept as context (the user log turn), but when the tutor stays
+      // silent we hide BOTH the log turn and the (empty) reply — routine exploration adds nothing
+      // visible to the transcript. Only a meaningful, spoken observation surfaces in the chat.
+      const next: CommittedTurn[] = [
+        { id: nextId(), role: 'user', kind: 'log', text, display: spoke },
+      ];
+      if (spoke) {
+        next.push({
           id: nextId(),
           role: 'assistant',
           kind: SHOW_LOG_MESSAGE_RESPONSE ? 'normal' : 'log-reply',
           text: turn.reply,
           display: true,
-        },
-      ]);
+        });
+      }
+      commit([...committedRef.current, ...next]);
     }).catch((e) =>
       console.warn('[simulation-copilot] log forward failed:', (e as Error).message),
     );

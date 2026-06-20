@@ -73,7 +73,9 @@ const TOOL_SCHEMA = {
       type: 'string',
       description:
         "Your message to the student. Plain text only — no markdown, LaTeX, or code blocks. " +
-        'Keep it short and ask ONE focused question at a time when coaching.',
+        'Keep it short and ask ONE focused question at a time when coaching. Set this to an ' +
+        'EMPTY string ("") to stay silent — which is the default for routine observation turns ' +
+        'you do not need to comment on.',
     },
     turnKind: {
       type: 'string',
@@ -116,7 +118,9 @@ function coerceTurn(raw: unknown, fallbackReply: string): TutorTurn {
   const focus = obj.focus as Focus;
   const turnKind = obj.turnKind as TurnKind;
   return {
-    reply: typeof obj.reply === 'string' && obj.reply.trim() ? obj.reply : fallbackReply,
+    // Preserve an intentional empty reply (the tutor staying silent on a routine observation).
+    // Only fall back to the raw text when the tool payload omitted `reply` entirely.
+    reply: typeof obj.reply === 'string' ? obj.reply : fallbackReply,
     turnKind: ['ui', 'scientific', 'observation'].includes(turnKind) ? turnKind : 'scientific',
     focus: ['design', 'execute', 'analyze', 'conclude'].includes(focus) ? focus : 'design',
     conclusionReached: obj.conclusionReached === true,
