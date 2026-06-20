@@ -123,7 +123,10 @@ export function useLlmChat({ context }: Params): LlmChat {
   async function init() {
     try {
       await enqueue(async () => {
-        const reply = await runChat({ system, messages: [{ role: 'user', content: KICKOFF }] });
+        const { reply } = await runChat({
+          system,
+          messages: [{ role: 'user', content: KICKOFF }],
+        });
         commit([
           ...committedRef.current,
           { id: nextId(), role: 'user', kind: 'normal', text: KICKOFF, display: false },
@@ -146,7 +149,7 @@ export function useLlmChat({ context }: Params): LlmChat {
     try {
       await enqueue(async () => {
         const messages = [...apiMessages(), { role: 'user' as ChatRole, content: trimmed }];
-        const reply = await runChat({ system, messages });
+        const { reply } = await runChat({ system, messages });
         commit([
           ...committedRef.current,
           { id: nextId(), role: 'user', kind: 'normal', text: trimmed, display: true },
@@ -175,7 +178,7 @@ export function useLlmChat({ context }: Params): LlmChat {
     const text = `${framing}\n${lines.map((l) => `- ${l}`).join('\n')}`;
     void enqueue(async () => {
       const messages = [...apiMessages(), { role: 'user' as ChatRole, content: text }];
-      const reply = await runChat({ system, messages });
+      const { reply } = await runChat({ system, messages });
       commit([
         ...committedRef.current,
         { id: nextId(), role: 'user', kind: 'log', text, display: true },
