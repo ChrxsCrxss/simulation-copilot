@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HarnessLog } from './types';
 import type { InteractiveContext } from '../interactives/registry';
 import { runChat, type ChatMessage, type ChatRole } from './llm';
-import { PROBLEM_SYSTEM_PROMPT } from '../problem';
+import { COACH_SYSTEM_PROMPT } from '../framework';
 
 // Local conversation hook. Replaces usePerformChat: instead of POSTing every turn to the
 // STEPS perform/message backend, it keeps the conversation in memory and calls OpenAI/
-// Anthropic directly (src/lib/llm.ts). The system prompt is the hardcoded problem rubric +
-// the active interactive's UI grounding + the log-handling rules below.
+// Anthropic directly (src/lib/llm.ts). The system prompt is the scientific-method coaching
+// framework + the active interactive's UI grounding (observed-activity handling is part of the
+// framework prompt itself).
 
 // Setting (tweakable): when true, the tutor's reply to a forwarded log turn renders as a
 // normal full bubble; when false it collapses to a one-line "Student action response" row
@@ -18,14 +19,6 @@ const SHOW_LOG_MESSAGE_RESPONSE = true;
 // the per-interactive allowlist — except any action containing "mouse" (move/down spam is
 // always dropped). Set false to restore allowlist-only forwarding.
 const FORWARD_ALL_LOGS = true;
-
-// Folded into the system prompt so the tutor knows how to treat the forwarded log turns.
-const LOG_HANDLING_INSTRUCTION = `IMPORTANT — during this session you will periodically receive
-messages describing observed actions the student took in the interactive simulation, relayed
-automatically (they are prefixed with "Observed simulation activity"). Those are NOT messages
-typed by the student. Treat them as context to acknowledge and track silently. Do not grade
-them, do not treat them as the student's plan or answer, and respond to them only briefly (or
-not at all); wait for the student's own typed messages to drive the tutoring.`;
 
 // Hidden first user turn that elicits the tutor's opening greeting (the interactive's UI
 // grounding asks for an encouraging opener). Not shown to the student.
@@ -81,7 +74,7 @@ export function useLlmChat({ context }: Params): LlmChat {
   const mountedRef = useRef(true);
 
   const system = useMemo(
-    () => `${PROBLEM_SYSTEM_PROMPT}\n\n${context.metaPrompt}\n\n${LOG_HANDLING_INSTRUCTION}`,
+    () => `${COACH_SYSTEM_PROMPT}\n\n${context.metaPrompt}`,
     [context],
   );
 
