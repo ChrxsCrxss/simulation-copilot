@@ -20,6 +20,13 @@ const SHOW_LOG_MESSAGE_RESPONSE = true;
 // always dropped). Set false to restore allowlist-only forwarding.
 const FORWARD_ALL_LOGS = true;
 
+// Repeat-suppression window for NON-allowlisted (navigation/noise) actions: the first occurrence
+// of such an action is forwarded, then identical repeats are dropped until this cooldown elapses
+// — so re-opening the Setup panel pings the tutor at most once, not every time. Meaningful
+// sim-lifecycle events (the per-interactive allowlist, e.g. SimulationStarted) are EXEMPT, so a
+// genuine re-run of the experiment always registers.
+const REPEAT_SUPPRESS_MS = 60_000;
+
 // Hidden first user turn that elicits the tutor's opening greeting (the interactive's UI
 // grounding asks for an encouraging opener). Not shown to the student.
 const KICKOFF = `The student has just opened the simulation alongside this chat and has not
@@ -214,23 +221,31 @@ export function useLlmChat({ context }: Params): LlmChat {
   }
 
   function forwardLog(log: HarnessLog) {
+    const action = log.action ?? '';
+    const spec = context.logMessages.find((s) => s.action === action);
+
     let line: string;
     if (FORWARD_ALL_LOGS) {
       // Debug mode: forward everything as raw JSON, except mouse-move/-button spam.
-      if ((log.action ?? '').toLowerCase().includes('mouse')) return;
+      if (action.toLowerCase().includes('mouse')) return;
       line = JSON.stringify(log);
     } else {
-      const spec = context.logMessages.find((s) => s.action === log.action);
       if (!spec) return; // not allowlisted → drop (keeps the tutor's context clean)
-
-      if (spec.debounceMs) {
-        const now = Date.now();
-        const last = lastSentRef.current[log.action] ?? 0;
-        if (now - last < spec.debounceMs) return;
-        lastSentRef.current[log.action] = now;
-      }
       line = spec.summarize ? spec.summarize(log) : JSON.stringify(log);
     }
+
+    // Throttle: allowlisted (meaningful) actions honor their own debounce but otherwise forward
+    // every time — re-running the sim is a real new trial. NON-allowlisted (navigation/noise)
+    // actions forward once, then repeats are suppressed for REPEAT_SUPPRESS_MS so opening the
+    // Setup panel doesn't nag the tutor on every click.
+    const now = Date.now();
+    const last = lastSentRef.current[action] ?? 0;
+    if (spec) {
+      if (spec.debounceMs && last && now - last < spec.debounceMs) return;
+    } else if (last && now - last < REPEAT_SUPPRESS_MS) {
+      return;
+    }
+    lastSentRef.current[action] = now;
 
     bufferRef.current.push(line);
     // Coalesce logs that arrive in the same tick into one turn, then send.
