@@ -109,9 +109,9 @@ what they actually observe. When they ask a question or propose an idea, nudge t
 in the simulation ("try setting up… and watch what happens to…") rather than just telling them
 the answer, and ask them to base their plan on the evidence they gather from running it.
 
-This message will not be shown to the student but your response will be shown.  
-Make your initial response very encouraging of the use of the simulation controls and encourage
-play as the student develops their plan.  
+This message will not be shown to the student but your response will be shown. Keep your opening
+brief and inviting — a sentence or two — and encourage them to start exploring. Do not recite the
+controls above; use them only to interpret what the student does and asks.
 `;
 
 // Experimental-design scaffolding for Wildfire Explorer — the subject-matter grounding the

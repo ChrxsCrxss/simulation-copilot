@@ -30,8 +30,9 @@ const REPEAT_SUPPRESS_MS = 60_000;
 // Hidden first user turn that elicits the tutor's opening greeting (the interactive's UI
 // grounding asks for an encouraging opener). Not shown to the student.
 const KICKOFF = `The student has just opened the simulation alongside this chat and has not
-said anything yet. Write your opening message: greet them and encourage them to start playing
-with the simulation controls as they develop their plan.`;
+said anything yet. Write a SHORT opening — at most two sentences: a quick friendly greeting and
+ONE open question inviting them to start exploring. Do NOT list the controls or give step-by-step
+instructions.`;
 
 export type TurnKind = 'normal' | 'log' | 'log-reply';
 
