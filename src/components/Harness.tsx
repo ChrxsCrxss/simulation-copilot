@@ -33,7 +33,7 @@ export function Harness({ interactive }: Props) {
     <div className="harness">
       <header className="bar">
         <strong className="chat-title">{interactive.context.name}</strong>
-        <PhaseIndicator focus={chat.focus} concluded={chat.concluded} />
+        <PhaseIndicator stage={chat.stage} concluded={chat.concluded} />
         <span className="tag">{LLM_LABEL}</span>
       </header>
 

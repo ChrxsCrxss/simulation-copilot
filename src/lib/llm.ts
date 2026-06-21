@@ -24,9 +24,9 @@ export interface ChatMessage {
 
 export type LlmProvider = 'anthropic' | 'openai';
 
-// The four lenses of the scientific-method loop the tutor coaches. Not a gated pipeline — the
-// student hopscotches between these freely; `focus` is just the lens the current turn addresses.
-export type Focus = 'design' | 'execute' | 'analyze' | 'conclude';
+// The four stages of the soft-linear scientific-method path the tutor leads, in order, looping
+// back to design for each new experiment.
+export type Stage = 'design' | 'execute' | 'analyze' | 'conclude';
 
 // Classification of the student's most recent turn, so the harness can treat UI/operational
 // questions differently from scientific reasoning (and ignore automated activity observations).
@@ -34,12 +34,14 @@ export type TurnKind = 'ui' | 'scientific' | 'observation';
 
 // The structured result of one tutor turn.
 export interface TutorTurn {
-  /** Natural-language message shown to the student (plain text). */
+  /** Natural-language message shown to the student (plain text); empty string = stay silent. */
   reply: string;
-  /** Classification of the student's latest turn (drives UI-vs-coach behavior + focus damping). */
+  /** Classification of the student's latest turn (drives UI-vs-coach behavior + stage gating). */
   turnKind: TurnKind;
-  /** Which scientific-method lens this turn is coaching. */
-  focus: Focus;
+  /** Which stage of the path this turn addresses (normally the current stage). */
+  stage: Stage;
+  /** True when the current stage's metacognitive work is done — advances the path. */
+  stageComplete: boolean;
   /** True ONLY for a sound, evidence-backed conclusion (claim + evidence + controlled data). */
   conclusionReached: boolean;
 }
@@ -89,15 +91,23 @@ const TOOL_SCHEMA = {
         "'Observed simulation activity'). If unsure between 'ui' and 'scientific', choose " +
         "'scientific'.",
     },
-    focus: {
+    stage: {
       type: 'string',
       enum: ['design', 'execute', 'analyze', 'conclude'],
       description:
-        'Which lens of the scientific-method loop this turn addresses. design = research ' +
-        'question, hypothesis, variables (what to change / measure / hold constant), and ' +
-        'procedure. execute = running trials in the simulation. analyze = reading the graph ' +
-        'and data, identifying trends, checking the comparison was controlled. conclude = a ' +
-        'claim supported by evidence and reasoning, and reflection on it.',
+        'Which stage of the scientific-method path this turn addresses — normally the CURRENT ' +
+        'stage you are leading. design = research question, hypothesis, variables (what to ' +
+        'change / measure / hold constant), and procedure. execute = running trials in the ' +
+        'simulation. analyze = reading the graph and data, identifying trends, checking the ' +
+        'comparison was controlled. conclude = a claim supported by evidence and reasoning.',
+    },
+    stageComplete: {
+      type: 'boolean',
+      description:
+        "Set true ONLY when the student has finished the CURRENT stage's metacognitive work and " +
+        'is ready to advance to the next stage. Base this on the student\'s reasoning — never ' +
+        'on a UI/operational question or a routine observation. This is what moves the path ' +
+        'forward one stage.',
     },
     conclusionReached: {
       type: 'boolean',
@@ -115,14 +125,15 @@ const TOOL_SCHEMA = {
 // Defensive defaults if a provider returns a malformed/empty tool payload.
 function coerceTurn(raw: unknown, fallbackReply: string): TutorTurn {
   const obj = (raw ?? {}) as Record<string, unknown>;
-  const focus = obj.focus as Focus;
+  const stage = obj.stage as Stage;
   const turnKind = obj.turnKind as TurnKind;
   return {
     // Preserve an intentional empty reply (the tutor staying silent on a routine observation).
     // Only fall back to the raw text when the tool payload omitted `reply` entirely.
     reply: typeof obj.reply === 'string' ? obj.reply : fallbackReply,
     turnKind: ['ui', 'scientific', 'observation'].includes(turnKind) ? turnKind : 'scientific',
-    focus: ['design', 'execute', 'analyze', 'conclude'].includes(focus) ? focus : 'design',
+    stage: ['design', 'execute', 'analyze', 'conclude'].includes(stage) ? stage : 'design',
+    stageComplete: obj.stageComplete === true,
     conclusionReached: obj.conclusionReached === true,
   };
 }

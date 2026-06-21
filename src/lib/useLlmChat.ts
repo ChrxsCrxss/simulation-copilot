@@ -1,8 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HarnessLog } from './types';
 import type { InteractiveContext } from '../interactives/registry';
-import { runChat, type ChatMessage, type ChatRole, type Focus, type TutorTurn } from './llm';
+import { runChat, type ChatMessage, type ChatRole, type Stage, type TutorTurn } from './llm';
 import { COACH_SYSTEM_PROMPT } from '../framework';
+
+// The soft-linear path. `currentStage` advances forward only (on stageComplete) and loops back
+// to design after conclude for a new experiment — the tutor leads the sequence, the sim stays
+// unlocked.
+const STAGES: Stage[] = ['design', 'execute', 'analyze', 'conclude'];
+
+// Short, student-facing-ish label per stage (used to inject the current stage into the prompt).
+const STAGE_DIRECTIVE: Record<Stage, string> = {
+  design: 'DESIGN — help them form a research question, a prediction, and a fair test (variables to change, measure, and hold constant).',
+  execute: 'EXECUTE — they should run the trials their design calls for; make sure a prediction exists, then let them gather data.',
+  analyze: 'ANALYZE — help them read the graph/data: trends (not single points), whether the comparison was controlled, signal vs. noise.',
+  conclude: 'CONCLUDE — help them state a claim backed by their evidence and reasoning, and reflect on it.',
+};
 
 // Local conversation hook. Replaces usePerformChat: instead of POSTing every turn to the
 // STEPS perform/message backend, it keeps the conversation in memory and calls OpenAI/
@@ -63,8 +76,8 @@ export interface LlmChat {
   ready: boolean;
   error: string | null;
   turns: ChatTurn[];
-  /** Which scientific-method lens the tutor is currently coaching (drives the phase indicator). */
-  focus: Focus;
+  /** Current stage of the soft-linear path (drives the phase indicator); advances forward only. */
+  stage: Stage;
   /** One-way latch: true once the student has reached a sound, evidence-backed conclusion. */
   concluded: boolean;
   sendStudentMessage: (text: string) => Promise<void>;
@@ -81,8 +94,9 @@ export function useLlmChat({ context }: Params): LlmChat {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Scientific-method state derived from each structured tutor turn.
-  const [focus, setFocus] = useState<Focus>('design');
+  // Soft-linear path state, derived from each structured tutor turn.
+  const [stage, setStage] = useState<Stage>('design');
+  const stageRef = useRef<Stage>('design');
   const [concluded, setConcluded] = useState(false);
   const concludedRef = useRef(false);
 
@@ -90,23 +104,34 @@ export function useLlmChat({ context }: Params): LlmChat {
   const startedRef = useRef(false);
   const mountedRef = useRef(true);
 
-  // Apply the structured fields of a tutor turn to the lens/conclusion state.
-  // Hysteresis (per the design): UI/operational turns are NEUTRAL — they must not move the
-  // phase indicator (this both honors the UI-vs-science split and damps focus jitter). The
-  // conclusion latch is one-way: once a sound, evidence-backed conclusion is reached it stays.
+  // Advance the soft-linear path when the tutor reports the current stage's work is done. The
+  // pointer moves FORWARD ONLY; from conclude it loops back to design for a new experiment. A
+  // UI/operational turn never advances the path. The conclusion latch is one-way.
   function applyTurnState(turn: TutorTurn) {
-    if (turn.turnKind !== 'ui' && mountedRef.current) setFocus(turn.focus);
+    if (turn.stageComplete && turn.turnKind !== 'ui') {
+      const i = STAGES.indexOf(stageRef.current);
+      const next = STAGES[(i + 1) % STAGES.length]; // wraps conclude -> design (new experiment)
+      stageRef.current = next;
+      if (mountedRef.current) setStage(next);
+    }
     if (turn.conclusionReached && !concludedRef.current) {
       concludedRef.current = true;
       if (mountedRef.current) setConcluded(true);
     }
   }
 
-  const system = useMemo(() => {
+  const systemBase = useMemo(() => {
     const parts = [COACH_SYSTEM_PROMPT, context.metaPrompt];
     if (context.experimentScaffold) parts.push(context.experimentScaffold);
     return parts.join('\n\n');
   }, [context]);
+
+  // The system prompt for a turn = the static framework + the injected CURRENT STAGE, so the
+  // tutor leads the right stage (soft-linear) without us locking anything.
+  function systemForTurn(): string {
+    const s = stageRef.current;
+    return `${systemBase}\n\n## CURRENT STAGE\nYou are currently leading the ${s.toUpperCase()} stage: ${STAGE_DIRECTIVE[s]}\nStay on this stage; advance (stageComplete) only when its work is genuinely done.`;
+  }
 
   function commit(next: CommittedTurn[]) {
     committedRef.current = next;
@@ -162,7 +187,7 @@ export function useLlmChat({ context }: Params): LlmChat {
     try {
       await enqueue(async () => {
         const turn = await runChat({
-          system,
+          system: systemForTurn(),
           messages: [{ role: 'user', content: KICKOFF }],
         });
         applyTurnState(turn);
@@ -188,7 +213,7 @@ export function useLlmChat({ context }: Params): LlmChat {
     try {
       await enqueue(async () => {
         const messages = apiMessages({ role: 'user', content: trimmed });
-        const turn = await runChat({ system, messages });
+        const turn = await runChat({ system: systemForTurn(), messages });
         applyTurnState(turn);
         commit([
           ...committedRef.current,
@@ -218,14 +243,15 @@ export function useLlmChat({ context }: Params): LlmChat {
     const text = `${framing}\n${lines.map((l) => `- ${l}`).join('\n')}`;
     void enqueue(async () => {
       const messages = apiMessages({ role: 'user', content: text });
-      const turn = await runChat({ system, messages });
+      const turn = await runChat({ system: systemForTurn(), messages });
       applyTurnState(turn);
       const spoke = turn.reply.trim().length > 0;
-      // The observation is always kept as context (the user log turn), but when the tutor stays
-      // silent we hide BOTH the log turn and the (empty) reply — routine exploration adds nothing
-      // visible to the transcript. Only a meaningful, spoken observation surfaces in the chat.
+      // The forwarded observation ALWAYS shows as a collapsed "Student action…" row, so it's
+      // visible that events are being sent to the tutor. The tutor's REPLY, however, only renders
+      // when it actually spoke — a silent observation adds the log row but no empty tutor bubble,
+      // keeping the no-nag behavior while restoring event visibility.
       const next: CommittedTurn[] = [
-        { id: nextId(), role: 'user', kind: 'log', text, display: spoke },
+        { id: nextId(), role: 'user', kind: 'log', text, display: true },
       ];
       if (spoke) {
         next.push({
@@ -296,5 +322,5 @@ export function useLlmChat({ context }: Params): LlmChat {
     return [...base, ...pendingTurns];
   }, [committed, pending]);
 
-  return { ready, error, turns, focus, concluded, sendStudentMessage, forwardLog };
+  return { ready, error, turns, stage, concluded, sendStudentMessage, forwardLog };
 }

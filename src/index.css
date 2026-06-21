@@ -330,6 +330,17 @@ textarea {
   color: var(--accent-dark);
   font-weight: 700;
 }
+.lens-line-done {
+  background: var(--accent);
+}
+.lens-done .lens-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.lens-done .lens-label {
+  color: var(--accent-dark);
+}
 .lens-starred .lens-dot {
   border-color: #f59e0b;
   background: #fde68a;
